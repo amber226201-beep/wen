@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>愛麗絲的縮放冒險：樹洞迷宮解謎記</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap');
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #f3f4f6;
+            background-image: radial-gradient(#e5e7eb 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+        .fade-in { animation: fadeIn 0.5s ease-in; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        
+        /* 狀態卡片動畫 */
+        .status-update { animation: pop 0.3s ease-out; }
+        @keyframes pop { 50% { transform: scale(1.1); } }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <div id="game-container" class="max-w-3xl w-full bg-white rounded-2xl shadow-2xl overflow-hidden border-4 border-blue-200">
+        <!-- 遊戲標題與狀態列 -->
+        <div class="bg-blue-500 text-white p-4 flex justify-between items-center">
+            <h1 class="text-xl font-bold">🐇 愛麗絲的縮放冒險</h1>
+            <div class="flex gap-4 items-center text-sm font-bold bg-blue-600 px-4 py-2 rounded-lg" id="status-bar" style="display: none;">
+                <div>📦 道具：<span id="inventory" class="text-yellow-300">無</span></div>
+                <div>🧍 狀態：<span id="player-size" class="text-green-300">正常</span></div>
+            </div>
+        </div>
+
+        <!-- 遊戲主畫面 -->
+        <div id="screen-area" class="p-8 h-[450px] overflow-y-auto flex flex-col justify-center">
+            <!-- 內容由 JS 動態渲染 -->
+        </div>
+
+        <!-- 互動按鈕區 -->
+        <div id="action-area" class="bg-gray-50 p-4 border-t-2 border-gray-100 flex flex-wrap gap-3 justify-center">
+            <!-- 按鈕由 JS 動態渲染 -->
+        </div>
+    </div>
+
+    <!-- 測驗彈窗 Modal -->
+    <div id="quiz-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-xl shadow-2xl max-w-lg w-full p-6 fade-in">
+            <div class="mb-4">
+                <span class="bg-blue-100 text-blue-800 text-xs font-bold px-2 py-1 rounded uppercase tracking-wider" id="quiz-tag">語文挑戰</span>
+            </div>
+            <h2 id="quiz-question" class="text-xl font-bold text-gray-800 mb-6 leading-relaxed">問題內容</h2>
+            <div id="quiz-options" class="flex flex-col gap-3">
+                <!-- 選項由 JS 渲染 -->
+            </div>
+            <div id="quiz-feedback" class="mt-4 hidden font-bold text-center p-3 rounded-lg"></div>
+        </div>
+    </div>
+
+    <script>
+        // --- 遊戲資料 ---
+        const gameData = {
+            levels: [
+                {
+                    id: 0,
+                    title: "【冒險開端】",
+                    text: "妳跟著一隻穿著西裝背心、拿著懷錶的白兔，不小心掉進了一個深不見底的樹洞中...<br><br>經過漫長的下墜，妳終於降落在一堆枯葉上。冒險，現在開始！",
+                    image: "🕳️",
+                    actions: [
+                        { label: "開始探索", action: () => loadLevel(1), type: "primary" }
+                    ]
+                },
+                {
+                    id: 1,
+                    title: "第一關：深邃長廊與三腳桌",
+                    text: "妳站起身，發現自己身處一條長長的走廊。走廊兩側有許多門，但全都鎖上了。<br><br>在走廊中央，有一張實心的玻璃半圓形三腳桌，桌上放著一把閃閃發光的【金鑰匙】。",
+                    image: "🪑",
+                    actions: [
+                        { label: "拿取金鑰匙", action: () => startQuiz(0), type: "action" },
+                        { label: "往前走到盡頭", action: () => tryNextLevel(1), type: "move" }
+                    ]
+                },
+                {
+                    id: 2,
+                    title: "第二關：無法通過的小門",
+                    text: "妳拿著金鑰匙來到走廊盡頭，撥開簾子，發現了一扇只有約 40 公分高的小門！<br><br>妳用金鑰匙成功打開了門，門外是妳見過最美麗的花園... 但妳的頭甚至連門框都過不去。<br><br>這時，妳發現桌底下有一個瓶子，標籤上印著【請喝我】的果汁。",
+                    image: "🚪",
+                    actions: [
+                        { label: "喝下「請喝我果汁」", action: () => startQuiz(1), type: "action" },
+                        { label: "嘗試鑽過小門", action: () => tryNextLevel(2), type: "move" }
+                    ]
+                },
+                {
+                    id: 3,
+                    title: "第三關：巨大花園與白兔",
+                    text: "妳順利穿過小門來到了花園！但因為妳現在是微型狀態，周圍的花草看起來就像參天大樹一樣巨大！<br><br>妳看到白兔就在遠方，但妳的腿太短了，根本追不上。<br><br>這時，妳在草叢裡發現了一個精緻的小盒子，裡面裝著一塊寫著【請吃我】的蛋糕。",
+                    image: "🍄",
+                    actions: [
+                        { label: "吃下「請吃我蛋糕」", action: () => startQuiz(2), type: "action" },
+                        { label: "追趕白兔", action: () => tryNextLevel(3), type: "move" }
+                    ]
+                },
+                {
+                    id: 4,
+                    title: "🎉 冒險成功！",
+                    text: "妳吃下蛋糕後，身體瞬間變大，成功跨越了巨大的花草，來到了白兔的腳邊！<br><br>恭喜妳運用語文智慧，幫助愛麗絲解開了所有的謎題，順利通關！",
+                    image: "🐰",
+                    actions: [
+                        { label: "重新遊玩", action: () => resetGame(), type: "primary" }
+                    ]
+                }
+            ],
+            quizzes: [
+                // Level 1 Quizzes
+                [
+                    {
+                        tag: "詞彙運用",
+                        question: "課文中愛麗絲想起上次摔下樓梯「登陸」了，這裡的「登陸」指的是什麼意思？",
+                        options: ["A. 抵達海對岸的陸地", "B. 重重地摔落在地面上", "C. 發現了新的世界", "D. 成功爬上樓梯"],
+                        answer: 1
+                    },
+                    {
+                        tag: "課文細節",
+                        question: "愛麗絲掉落通道時，四周沒有出現以下哪一種物品？",
+                        options: ["A. 圖書", "B. 玩具", "C. 懷錶", "D. 食物"],
+                        answer: 1 // 根據您的設計，假設為B玩具
+                    }
+                ],
+                // Level 2 Quizzes
+                [
+                    {
+                        tag: "情緒理解",
+                        question: "愛麗絲試了又試打不開長廊的門，她「想哭但知道哭也沒用」，這展現了愛麗絲當時的什麼心態？",
+                        options: ["A. 完全絕望與放棄", "B. 樂觀期待有人來救", "C. 雖然沮喪但保持理智冷靜", "D. 憤怒地想破壞門"],
+                        answer: 2
+                    },
+                    {
+                        tag: "因果判斷",
+                        question: "愛麗絲為什麼敢喝下桌上那瓶寫著「請喝我」的果汁？",
+                        options: ["A. 因為她實在太渴了", "B. 因為白兔叫她喝下去", "C. 因為瓶子顏色很漂亮", "D. 因為上面沒有骷髏頭或標示有毒"],
+                        answer: 3
+                    }
+                ],
+                // Level 3 Quizzes
+                [
+                    {
+                        tag: "修辭與文意",
+                        question: "愛麗絲決定「到花園吃蛋糕」而不是在長廊吃，最主要的考量是什麼？",
+                        options: ["A. 花園的風景比較漂亮", "B. 免得變大後又困在狹窄的長廊裡", "C. 蛋糕掉碎屑比較好清理", "D. 想和白兔一起分享"],
+                        answer: 1
+                    },
+                    {
+                        tag: "比喻與想像",
+                        question: "課文中將吃下蛋糕後變大的感覺，用什麼事物來比喻？",
+                        options: ["A. 身體像麵團一樣發酵", "B. 像氣球一樣身體不斷充氣", "C. 像樹木一樣快速抽高", "D. 感覺自己輕飄飄的"],
+                        answer: 1
+                    }
+                ]
+            ]
+        };
+
+        // --- 遊戲狀態 ---
+        let currentState = {
+            level: 0,
+            hasKey: false,
+            hasJuice: false,
+            hasCake: false,
+            size: "正常",
+            currentQuizSet: 0,
+            currentQuizIndex: 0
+        };
+
+        // --- 核心邏輯 ---
+        const screenArea = document.getElementById('screen-area');
+        const actionArea = document.getElementById('action-area');
+        const statusBar = document.getElementById('status-bar');
+        const inventoryEl = document.getElementById('inventory');
+        const sizeEl = document.getElementById('player-size');
+        const modal = document.getElementById('quiz-modal');
+
+        function updateStatusUI() {
+            if (currentState.level > 0) statusBar.style.display = 'flex';
+            else statusBar.style.display = 'none';
+
+            let items = [];
+            if (currentState.hasKey) items.push("🔑");
+            if (currentState.hasJuice) items.push("🧃");
+            if (currentState.hasCake) items.push("🍰");
+            inventoryEl.textContent = items.length > 0 ? items.join(" ") : "無";
+            
+            sizeEl.textContent = currentState.size;
+            
+            // 加入動畫效果
+            statusBar.classList.remove('status-update');
+            void statusBar.offsetWidth; // trigger reflow
+            statusBar.classList.add('status-update');
+        }
+
+        function loadLevel(levelId) {
+            currentState.level = levelId;
+            const levelData = gameData.levels[levelId];
+            
+            updateStatusUI();
+
+            // 渲染畫面
+            screenArea.innerHTML = `
+                <div class="text-center fade-in">
+                    <div class="text-6xl mb-6">${levelData.image}</div>
+                    <h2 class="text-2xl font-bold text-gray-800 mb-4">${levelData.title}</h2>
+                    <p class="text-gray-600 text-lg leading-relaxed max-w-xl mx-auto">${levelData.text}</p>
+                </div>
+            `;
+
+            // 渲染按鈕
+            actionArea.innerHTML = '';
+            levelData.actions.forEach(act => {
+                const btn = document.createElement('button');
+                btn.textContent = act.label;
+                btn.onclick = act.action;
+                
+                // 按鈕樣式
+                let btnClass = "px-6 py-3 rounded-lg font-bold transition-all transform hover:scale-105 shadow-md ";
+                if (act.type === 'primary') btnClass += "bg-blue-500 text-white hover:bg-blue-600 w-full md:w-auto";
+                else if (act.type === 'action') btnClass += "bg-yellow-400 text-yellow-900 hover:bg-yellow-500 w-full md:w-auto";
+                else btnClass += "bg-gray-200 text-gray-800 hover:bg-gray-300 w-full md:w-auto";
+                
+                btn.className = btnClass;
+                
+                // 檢查是否已完成該行動 (隱藏已獲取道具按鈕)
+                if (act.type === 'action') {
+                    if (levelId === 1 && currentState.hasKey) return;
+                    if (levelId === 2 && currentState.hasJuice) return;
+                    if (levelId === 3 && currentState.hasCake) return;
+                }
+
+                actionArea.appendChild(btn);
+            });
+        }
+
+        function tryNextLevel(currentLevel) {
+            if (currentLevel === 1) {
+                if (!currentState.hasKey) {
+                    alert("妳還沒有拿到【金鑰匙】，前面的門鎖著過不去喔！");
+                    return;
+                }
+                loadLevel(2);
+            } else if (currentLevel === 2) {
+                if (currentState.size !== "微型") {
+                    alert("妳打開了門，但門太小了，妳現在的「正常」體型根本鑽不過去！");
+                    return;
+                }
+                loadLevel(3);
+            } else if (currentLevel === 3) {
+                if (currentState.size !== "巨型") {
+                    alert("花草太高大了，妳現在的「微型」體型跑太慢，追不上白兔！");
+                    return;
+                }
+                loadLevel(4);
+            }
+        }
+
+        // --- 測驗系統 ---
+        function startQuiz(quizSetIndex) {
+            currentState.currentQuizSet = quizSetIndex;
+            currentState.currentQuizIndex = 0;
+            renderQuiz();
+            modal.classList.remove('hidden');
+        }
+
+        function renderQuiz() {
+            const quizData = gameData.quizzes[currentState.currentQuizSet][currentState.currentQuizIndex];
+            document.getElementById('quiz-tag').textContent = quizData.tag;
+            document.getElementById('quiz-question').textContent = quizData.question;
+            
+            const optionsContainer = document.getElementById('quiz-options');
+            optionsContainer.innerHTML = '';
+            
+            document.getElementById('quiz-feedback').className = "mt-4 hidden font-bold text-center p-3 rounded-lg";
+            
+            quizData.options.forEach((opt, index) => {
+                const btn = document.createElement('button');
+                btn.textContent = opt;
+                btn.className = "text-left w-full p-4 rounded-lg border-2 border-gray-200 hover:border-blue-500 hover:bg-blue-50 transition-colors font-medium";
+                btn.onclick = () => handleAnswer(index, btn);
+                optionsContainer.appendChild(btn);
+            });
+        }
+
+        function handleAnswer(selectedIndex, btnElement) {
+            const quizData = gameData.quizzes[currentState.currentQuizSet][currentState.currentQuizIndex];
+            const feedbackEl = document.getElementById('quiz-feedback');
+            
+            // 停用所有按鈕
+            const buttons = document.getElementById('quiz-options').querySelectorAll('button');
+            buttons.forEach(b => b.disabled = true);
+
+            if (selectedIndex === quizData.answer) {
+                btnElement.classList.replace('border-gray-200', 'border-green-500');
+                btnElement.classList.replace('hover:bg-blue-50', 'bg-green-100');
+                
+                feedbackEl.textContent = "✅ 答對了！";
+                feedbackEl.className = "mt-4 block font-bold text-center p-3 rounded-lg bg-green-100 text-green-800";
+                
+                setTimeout(() => {
+                    currentState.currentQuizIndex++;
+                    if (currentState.currentQuizIndex < gameData.quizzes[currentState.currentQuizSet].length) {
+                        renderQuiz();
+                    } else {
+                        completeQuizSet();
+                    }
+                }, 1000);
+            } else {
+                btnElement.classList.replace('border-gray-200', 'border-red-500');
+                btnElement.classList.replace('hover:bg-blue-50', 'bg-red-100');
+                
+                feedbackEl.textContent = "❌ 答錯囉，請再想想課文內容！";
+                feedbackEl.className = "mt-4 block font-bold text-center p-3 rounded-lg bg-red-100 text-red-800";
+                
+                setTimeout(() => {
+                    renderQuiz();
+                }, 1500);
+            }
+        }
+
+        function completeQuizSet() {
+            modal.classList.add('hidden');
+            
+            if (currentState.currentQuizSet === 0) {
+                currentState.hasKey = true;
+                alert("✨ 恭喜獲得【金鑰匙】！");
+            } else if (currentState.currentQuizSet === 1) {
+                currentState.hasJuice = true;
+                currentState.size = "微型";
+                alert("🧃 喝下果汁... 妳縮小成【微型】狀態了！");
+            } else if (currentState.currentQuizSet === 2) {
+                currentState.hasCake = true;
+                currentState.size = "巨型";
+                alert("🍰 吃下蛋糕... 妳變大成【巨型】狀態了！");
+            }
+            
+            loadLevel(currentState.level); // 重新載入當前關卡以更新按鈕和狀態
+        }
+
+        function resetGame() {
+            currentState = { level: 0, hasKey: false, hasJuice: false, hasCake: false, size: "正常", currentQuizSet: 0, currentQuizIndex: 0 };
+            loadLevel(0);
+        }
+
+        // 初始化
+        window.onload = () => loadLevel(0);
+    </script>
+</body>
+</html>
